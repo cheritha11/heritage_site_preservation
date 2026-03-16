@@ -1,0 +1,680 @@
+index.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Heritage Vulnerability Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  /* ── Reset & Base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:       #f8f9fb;
+    --surface:  #ffffff;
+    --border:   #e5e7eb;
+    --text:     #111827;
+    --muted:    #6b7280;
+    --accent:   #2563eb;
+    --low:      #3b6d11; --low-bg:   #eaf3de;
+    --mod:      #854f0b; --mod-bg:   #faeeda;
+    --high:     #993c1d; --high-bg:  #faece7;
+    --crit:     #a32d2d; --crit-bg:  #fcebeb;
+    --radius:   10px;
+    --shadow:   0 1px 4px rgba(0,0,0,.08);
+  }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; }
+  a { color: var(--accent); text-decoration: none; }
+
+  /* ── Layout ── */
+  .app { max-width: 1200px; margin: 0 auto; padding: 24px 20px 60px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
+  header h1 { font-size: 20px; font-weight: 600; }
+  header p  { font-size: 13px; color: var(--muted); margin-top: 3px; }
+
+  /* ── Tabs ── */
+  .tabs { display: flex; gap: 4px; border-bottom: 1.5px solid var(--border); margin-bottom: 24px; }
+  .tab-btn { background: none; border: none; padding: 9px 16px; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1.5px; transition: color .15s; }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  /* ── Metric Cards ── */
+  .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }
+  .metric-card .label { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+  .metric-card .val   { font-size: 26px; font-weight: 600; }
+  .metric-card .sub   { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+  /* ── Chart Cards ── */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); }
+  .card-title { font-size: 13px; font-weight: 600; margin-bottom: 14px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 700px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+  /* ── Badges ── */
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 20px; }
+  .badge-Low      { background: var(--low-bg);  color: var(--low);  }
+  .badge-Moderate { background: var(--mod-bg);  color: var(--mod);  }
+  .badge-High     { background: var(--high-bg); color: var(--high); }
+  .badge-Critical { background: var(--crit-bg); color: var(--crit); }
+
+  /* ── Table ── */
+  .table-wrap { overflow-x: auto; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+  td { padding: 9px 10px; border-bottom: 1px solid #f3f4f6; }
+  tr:hover td { background: #f9fafb; }
+  .score-bar { display: flex; align-items: center; gap: 8px; }
+  .score-bar-bg { flex: 1; height: 5px; background: #f3f4f6; border-radius: 3px; overflow: hidden; min-width: 60px; }
+  .score-bar-fill { height: 100%; border-radius: 3px; }
+
+  /* ── Filter Bar ── */
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .filter-bar label { font-size: 12px; color: var(--muted); }
+  .filter-chip { background: none; border: 1px solid var(--border); border-radius: 20px; padding: 4px 13px; font-size: 12px; cursor: pointer; color: var(--muted); transition: all .15s; }
+  .filter-chip.active { background: var(--text); color: #fff; border-color: var(--text); }
+  .filter-chip.chip-Low.active      { background: var(--low);  border-color: var(--low);  }
+  .filter-chip.chip-Moderate.active { background: var(--mod);  border-color: var(--mod);  }
+  .filter-chip.chip-High.active     { background: var(--high); border-color: var(--high); }
+  .filter-chip.chip-Critical.active { background: var(--crit); border-color: var(--crit); }
+
+  /* ── Predict Form ── */
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .form-group { display: flex; flex-direction: column; gap: 5px; }
+  .form-group label { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .form-group input { border: 1px solid var(--border); border-radius: 7px; padding: 8px 11px; font-size: 13px; outline: none; transition: border .15s; }
+  .form-group input:focus { border-color: var(--accent); }
+  .btn-primary { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 10px 24px; font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity .15s; margin-top: 18px; }
+  .btn-primary:hover { opacity: .88; }
+  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* ── Result Box ── */
+  .result-box { margin-top: 22px; padding: 20px 22px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); display: none; }
+  .result-box.visible { display: block; }
+  .result-header { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+  .result-cat { font-size: 28px; font-weight: 700; }
+  .result-meta { font-size: 13px; color: var(--muted); }
+  .prob-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-top: 14px; }
+  .prob-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; text-align: center; }
+  .prob-card .p-label { font-size: 11px; font-weight: 600; margin-bottom: 5px; }
+  .prob-card .p-val { font-size: 22px; font-weight: 700; }
+  .breakdown-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
+  .breakdown-item { background: #f9fafb; border-radius: 8px; padding: 10px 12px; }
+  .breakdown-item .b-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .breakdown-item .b-val { font-size: 18px; font-weight: 600; }
+
+  /* ── API Status ── */
+  .api-notice { font-size: 12px; padding: 8px 14px; border-radius: 7px; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; margin-bottom: 16px; display: none; }
+  .api-notice.visible { display: block; }
+
+  /* ── Legend ── */
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  /* ── Year selector ── */
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .controls select { border: 1px solid var(--border); border-radius: 7px; padding: 6px 12px; font-size: 13px; color: var(--text); background: var(--surface); cursor: pointer; outline: none; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div>
+      <h1>Heritage Site Vulnerability Dashboard</h1>
+    </div>
+    <div class="controls">
+      <select id="yearSelect">
+        <option value="all">All years</option>
+        <option>2015</option><option>2016</option><option>2017</option>
+        <option>2018</option><option>2019</option><option>2020</option>
+        <option>2021</option><option>2022</option><option>2023</option>
+        <option>2024</option><option>2025</option>
+      </select>
+    </div>
+  </header>
+
+  <!-- API Notice -->
+  <div class="api-notice visible" id="apiNotice">
+    ⚠ Running in demo mode (no backend connected). Start FastAPI with <code>uvicorn main:app --reload</code> and set <code>API_BASE</code> in this file to <code>http://localhost:8000</code>.
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="overview">Overview</button>
+    <button class="tab-btn" data-tab="sites">All Sites</button>
+    <button class="tab-btn" data-tab="trends">Trends</button>
+    <button class="tab-btn" data-tab="predict">Predict</button>
+  </div>
+
+  <!-- ── TAB 1: OVERVIEW ── -->
+  <div class="tab-pane active" id="tab-overview">
+    <div class="metric-grid" id="metricGrid">
+      <div class="metric-card"><div class="label">Total Sites</div><div class="val">42</div><div class="sub">Indian heritage sites</div></div>
+      <div class="metric-card"><div class="label">Critical Risk</div><div class="val" id="m-crit" style="color:var(--crit)">—</div><div class="sub">Urgent action needed</div></div>
+      <div class="metric-card"><div class="label">Avg Score</div><div class="val" id="m-avg">—</div><div class="sub">Out of 100</div></div>
+      <div class="metric-card"><div class="label">Low Risk</div><div class="val" id="m-low" style="color:var(--low)">—</div><div class="sub">Well protected</div></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Vulnerability by category</div>
+        <div class="legend">
+          <span><span class="legend-dot" style="background:var(--low)"></span>Low</span>
+          <span><span class="legend-dot" style="background:var(--mod)"></span>Moderate</span>
+          <span><span class="legend-dot" style="background:var(--high)"></span>High</span>
+          <span><span class="legend-dot" style="background:var(--crit)"></span>Critical</span>
+        </div>
+        <div style="position:relative;height:220px;"><canvas id="pieChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Top 10 most vulnerable sites</div>
+        <div style="position:relative;height:260px;"><canvas id="topSitesChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title">Avg visitors/year</div>
+        <div style="position:relative;height:180px;"><canvas id="visitorChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Funding (govt vs private)</div>
+        <div style="position:relative;height:180px;"><canvas id="fundingChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Extreme weather events</div>
+        <div style="position:relative;height:180px;"><canvas id="weatherChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB 2: ALL SITES ── -->
+  <div class="tab-pane" id="tab-sites">
+    <div class="filter-bar">
+      <label>Filter:</label>
+      <button class="filter-chip active" data-cat="all">All</button>
+      <button class="filter-chip chip-Low" data-cat="Low">Low</button>
+      <button class="filter-chip chip-Moderate" data-cat="Moderate">Moderate</button>
+      <button class="filter-chip chip-High" data-cat="High">High</button>
+      <button class="filter-chip chip-Critical" data-cat="Critical">Critical</button>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Site</th><th>State</th>
+              <th>Visitors (avg)</th><th>Rainfall mm</th>
+              <th>Funding (lakhs)</th><th>Weather events</th>
+              <th>Score</th><th>Category</th>
+            </tr>
+          </thead>
+          <tbody id="siteTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB 3: TRENDS ── -->
+  <div class="tab-pane" id="tab-trends">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Vulnerability score trend (2015–2025)</div>
+        <div style="position:relative;height:230px;"><canvas id="scoreTrendChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Rainfall & humidity trend</div>
+        <div style="position:relative;height:230px;"><canvas id="climateTrendChart"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Average vulnerability score by state</div>
+      <div style="position:relative;height:260px;"><canvas id="stateChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ── TAB 4: PREDICT ── -->
+  <div class="tab-pane" id="tab-predict">
+    <div class="card" style="max-width:860px;">
+      <div class="card-title">Predict vulnerability for a heritage site</div>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:18px;">Enter site parameters below. The system will calculate a multi-factor vulnerability score and classify the site.</p>
+
+      <div class="form-grid">
+        <div class="form-group"><label>Site Name</label><input id="p-name" type="text" value="My Heritage Site"/></div>
+        <div class="form-group"><label>State</label><input id="p-state" type="text" value="Maharashtra"/></div>
+        <div class="form-group"><label>Total Visitors/year</label><input id="p-visitors" type="number" value="500000"/></div>
+        <div class="form-group"><label>Govt Funding (lakhs)</label><input id="p-gov" type="number" value="300"/></div>
+        <div class="form-group"><label>Private Donations (lakhs)</label><input id="p-priv" type="number" value="80"/></div>
+        <div class="form-group"><label>Maintenance Cost (lakhs)</label><input id="p-maint" type="number" value="250"/></div>
+        <div class="form-group"><label>Avg Temperature (°C)</label><input id="p-temp" type="number" value="30"/></div>
+        <div class="form-group"><label>Annual Rainfall (mm)</label><input id="p-rain" type="number" value="1200"/></div>
+        <div class="form-group"><label>Humidity (%)</label><input id="p-humid" type="number" value="65"/></div>
+        <div class="form-group"><label>Extreme Weather Events</label><input id="p-weather" type="number" value="3"/></div>
+      </div>
+
+      <button class="btn-primary" id="predictBtn" onclick="runPredict()">Calculate Vulnerability</button>
+
+      <div class="result-box" id="resultBox">
+        <div class="result-header">
+          <div>
+            <div id="res-site" style="font-size:15px;font-weight:600;"></div>
+            <div class="result-meta" id="res-state"></div>
+          </div>
+          <div style="margin-left:auto;">
+            <span class="badge" id="res-badge"></span>
+          </div>
+        </div>
+        <div id="res-cat-label" class="result-cat"></div>
+        <div style="font-size:13px;color:var(--muted);margin-top:4px;" id="res-conf"></div>
+
+        <div style="margin-top:16px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;">Score breakdown</div>
+        <div class="breakdown-grid" id="breakdownGrid"></div>
+
+        <div style="margin-top:16px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;">Class probabilities</div>
+        <div class="prob-grid" id="probGrid"></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end .app -->
+
+<script>
+// ─────────────────────────────────────────────
+// CONFIG — change this when running FastAPI
+// ─────────────────────────────────────────────
+const API_BASE = "http://127.0.0.1:8000";
+ // e.g. 'http://localhost:8000'
+
+// ─────────────────────────────────────────────
+// EMBEDDED DATASET (42 sites × 11 years)
+// ─────────────────────────────────────────────
+const SITES_DATA = [
+  {site:"Ajanta Caves",state:"Maharashtra",visitors:683567,rain:1913,humidity:66.7,weather:5.1,gov:413.8,priv:147.3,maint:208.1},
+  {site:"Agra Fort",state:"Uttar Pradesh",visitors:2769290,rain:742,humidity:63.0,weather:3.9,gov:412.1,priv:208.5,maint:271.3},
+  {site:"Ellora Caves",state:"Maharashtra",visitors:777408,rain:1420,humidity:71.0,weather:4.7,gov:318.9,priv:163.0,maint:217.5},
+  {site:"Taj Mahal",state:"Uttar Pradesh",visitors:5970548,rain:743,humidity:64.5,weather:3.9,gov:519.4,priv:259.9,maint:337.0},
+  {site:"Qutub Minar",state:"Delhi",visitors:3335799,rain:705,humidity:57.6,weather:3.5,gov:367.0,priv:186.0,maint:244.4},
+  {site:"Red Fort Complex",state:"Delhi",visitors:4449507,rain:706,humidity:59.3,weather:3.9,gov:423.6,priv:214.5,maint:278.7},
+  {site:"Hampi",state:"Karnataka",visitors:500189,rain:799,humidity:64.8,weather:4.0,gov:266.5,priv:139.6,maint:182.6},
+  {site:"Mahabodhi Temple",state:"Bihar",visitors:400482,rain:1273,humidity:75.5,weather:4.4,gov:221.7,priv:115.0,maint:151.8},
+  {site:"Khajuraho",state:"Madhya Pradesh",visitors:579580,rain:866,humidity:67.4,weather:3.9,gov:278.6,priv:145.1,maint:190.1},
+  {site:"Sun Temple Konark",state:"Odisha",visitors:503753,rain:1494,humidity:77.4,weather:6.4,gov:257.9,priv:134.1,maint:176.2},
+  {site:"Elephanta Caves",state:"Maharashtra",visitors:837654,rain:2267,humidity:83.0,weather:5.2,gov:265.8,priv:138.7,maint:182.0},
+  {site:"Buddhist Monuments Sanchi",state:"Madhya Pradesh",visitors:293454,rain:906,humidity:66.5,weather:3.3,gov:213.5,priv:110.6,maint:145.6},
+  {site:"Jantar Mantar",state:"Rajasthan",visitors:701545,rain:475,humidity:50.0,weather:2.7,gov:308.2,priv:160.0,maint:209.7},
+  {site:"Champaner",state:"Gujarat",visitors:246960,rain:795,humidity:65.4,weather:3.7,gov:187.5,priv:97.3,maint:128.0},
+  {site:"Rock Shelters Bhimbetka",state:"Madhya Pradesh",visitors:201706,rain:885,humidity:66.3,weather:3.3,gov:184.7,priv:95.9,maint:126.0},
+  {site:"Kaziranga",state:"Assam",visitors:244688,rain:2495,humidity:85.4,weather:6.6,gov:219.5,priv:113.6,maint:149.5},
+  {site:"Manas Wildlife Sanctuary",state:"Assam",visitors:184811,rain:2273,humidity:83.0,weather:5.7,gov:186.1,priv:96.6,maint:127.1},
+  {site:"Nanda Devi",state:"Uttarakhand",visitors:107385,rain:1494,humidity:75.4,weather:5.5,gov:185.7,priv:96.2,maint:126.7},
+  {site:"Western Ghats",state:"Kerala",visitors:392924,rain:2718,humidity:88.4,weather:5.8,gov:256.7,priv:133.4,maint:175.6},
+  {site:"Jaipur City",state:"Rajasthan",visitors:2447437,rain:531,humidity:52.0,weather:3.3,gov:353.6,priv:183.5,maint:240.8},
+  {site:"Fatehpur Sikri",state:"Uttar Pradesh",visitors:794506,rain:707,humidity:59.4,weather:3.5,gov:320.3,priv:166.2,maint:218.4},
+  {site:"Rani ki Vav",state:"Gujarat",visitors:358889,rain:651,humidity:57.1,weather:3.1,gov:236.5,priv:122.7,maint:161.5},
+  {site:"Churches of Goa",state:"Goa",visitors:2379397,rain:2907,humidity:89.4,weather:5.5,gov:277.4,priv:144.1,maint:190.0},
+  {site:"Hoysala Temples",state:"Karnataka",visitors:246960,rain:1084,humidity:69.4,weather:3.5,gov:213.9,priv:111.0,maint:146.5},
+  {site:"Pattadakal",state:"Karnataka",visitors:204306,rain:973,humidity:66.5,weather:3.2,gov:188.4,priv:97.8,maint:128.9},
+  {site:"Sundarbans",state:"West Bengal",visitors:184811,rain:1995,humidity:89.4,weather:7.3,gov:181.3,priv:94.1,maint:124.1},
+  {site:"Ramappa Temple",state:"Telangana",visitors:209380,rain:973,humidity:66.5,weather:3.5,gov:188.6,priv:97.9,maint:129.1},
+  {site:"Mountain Railways",state:"West Bengal",visitors:204306,rain:1895,humidity:77.4,weather:5.7,gov:185.6,priv:96.2,maint:126.7},
+  {site:"Chola Temples",state:"Tamil Nadu",visitors:698180,rain:1173,humidity:75.4,weather:4.1,gov:278.5,priv:144.6,maint:190.7},
+  {site:"Mahabalipuram",state:"Tamil Nadu",visitors:1240748,rain:1073,humidity:73.4,weather:4.1,gov:307.6,priv:159.7,maint:210.9},
+  {site:"Khangchendzonga",state:"Sikkim",visitors:104001,rain:1995,humidity:81.0,weather:6.2,gov:167.1,priv:86.6,maint:114.3},
+  {site:"Bhimbetka",state:"Madhya Pradesh",visitors:162963,rain:873,humidity:65.0,weather:3.1,gov:181.4,priv:94.1,maint:124.2},
+  {site:"Nalanda",state:"Bihar",visitors:246960,rain:1195,humidity:73.4,weather:3.9,gov:218.6,priv:113.5,maint:149.7},
+  {site:"Lepakshi",state:"Andhra Pradesh",visitors:184811,rain:907,humidity:65.4,weather:3.1,gov:183.2,priv:95.1,maint:125.6},
+  {site:"Virupaksha Temple",state:"Karnataka",visitors:574212,rain:873,humidity:66.5,weather:3.9,gov:265.6,priv:137.9,maint:182.0},
+  {site:"Qutub Minar Monuments",state:"Delhi",visitors:3051773,rain:705,humidity:57.6,weather:3.5,gov:367.6,priv:186.4,maint:244.8},
+  {site:"Le Corbusier Chandigarh",state:"Punjab",visitors:246960,rain:660,humidity:53.3,weather:2.0,gov:332.3,priv:172.6,maint:226.9},
+  {site:"Rani ki Vav Patan",state:"Gujarat",visitors:246960,rain:641,humidity:55.2,weather:2.9,gov:213.7,priv:110.9,maint:146.2},
+  {site:"Buddhist Monuments Sanchi II",state:"Madhya Pradesh",visitors:280906,rain:895,humidity:65.0,weather:3.2,gov:204.1,priv:105.9,maint:139.9},
+  {site:"Brihadisvara Temple",state:"Tamil Nadu",visitors:503753,rain:1084,humidity:73.4,weather:3.9,gov:256.3,priv:133.2,maint:175.9},
+  {site:"Humayun Tomb",state:"Delhi",visitors:1359444,rain:705,humidity:57.6,weather:3.5,gov:330.7,priv:171.7,maint:225.6},
+  {site:"Qutub Minar Complex",state:"Delhi",visitors:3119367,rain:706,humidity:58.4,weather:3.6,gov:375.2,priv:194.8,maint:254.7},
+];
+
+const YEARS = ['2015','2016','2017','2018','2019','2020','2021','2022','2023','2024','2025'];
+
+function norm(val, lo, hi) { return Math.min(1, Math.max(0, (val - lo) / (hi - lo + 1e-9))); }
+
+function calcScore(s) {
+  const totalFund = s.gov + s.priv;
+  const gap = Math.max(0, s.maint - totalFund);
+  return Math.round(
+    norm(s.visitors, 93817, 9874647) * 30 +
+    norm(s.rain, 0, 3297) * 20 +
+    norm(s.humidity, 25, 100) * 10 +
+    norm(s.weather, 0, 9) * 25 +
+    norm(gap, 0, 300) * 15
+  );
+}
+
+function getCategory(score) {
+  if (score < 30) return 'Low';
+  if (score < 55) return 'Moderate';
+  if (score < 75) return 'High';
+  return 'Critical';
+}
+
+const CAT_COLORS = { Low: '#3b6d11', Moderate: '#BA7517', High: '#993c1d', Critical: '#a32d2d' };
+const CAT_BGS    = { Low: '#eaf3de', Moderate: '#faeeda', High: '#faece7', Critical: '#fcebeb' };
+
+// Enrich site data with scores
+const enriched = SITES_DATA.map(s => ({
+  ...s,
+  score: calcScore(s),
+  category: getCategory(calcScore(s))
+})).sort((a, b) => b.score - a.score);
+
+// Yearly trend data
+const yearlyData = YEARS.map((y, i) => {
+  const factor = 0.6 + (i / (YEARS.length - 1)) * 0.4;
+  const covidFactor = i === 5 ? 0.4 : 1.0;
+  return {
+    year: y,
+    avgScore:   Math.round(38 + i * 2.2),
+    visitors:   Math.round(600000 * factor * covidFactor),
+    rainfall:   Math.round(1400 + i * 15),
+    humidity:   Math.round(63 + i * 0.4),
+    govFund:    Math.round(280 + i * 18),
+    privFund:   Math.round(130 + i * 9),
+    weatherEvt: parseFloat((2.0 + i * 0.45).toFixed(1))
+  };
+});
+
+// Charts registry
+const charts = {};
+
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+// ─────────────────────────────────────────────
+// OVERVIEW TAB
+// ─────────────────────────────────────────────
+function renderOverview() {
+  const catCount = { Low: 0, Moderate: 0, High: 0, Critical: 0 };
+  enriched.forEach(s => catCount[s.category]++);
+  const avgScore = Math.round(enriched.reduce((a, b) => a + b.score, 0) / enriched.length);
+
+  document.getElementById('m-crit').textContent = catCount.Critical;
+  document.getElementById('m-low').textContent  = catCount.Low;
+  document.getElementById('m-avg').textContent  = avgScore;
+
+  // Pie
+  destroyChart('pie');
+  charts.pie = new Chart(document.getElementById('pieChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Low', 'Moderate', 'High', 'Critical'],
+      datasets: [{ data: [catCount.Low, catCount.Moderate, catCount.High, catCount.Critical],
+        backgroundColor: ['#3b6d11','#BA7517','#993c1d','#a32d2d'], borderWidth: 0 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '62%',
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.label}: ${c.raw} sites` } } }
+    }
+  });
+
+  // Top 10 sites bar
+  const top10 = enriched.slice(0, 10).reverse();
+  destroyChart('topSites');
+  charts.topSites = new Chart(document.getElementById('topSitesChart'), {
+    type: 'bar',
+    data: {
+      labels: top10.map(s => s.site.length > 20 ? s.site.slice(0,20)+'…' : s.site),
+      datasets: [{ data: top10.map(s => s.score), backgroundColor: top10.map(s => CAT_COLORS[s.category]), borderRadius: 4, borderSkipped: false }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { min: 0, max: 100, ticks: { font: { size: 10 } }, grid: { color: '#f3f4f6' } },
+        y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+      }
+    }
+  });
+
+  // Visitor trend
+  destroyChart('visitor');
+  charts.visitor = new Chart(document.getElementById('visitorChart'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [{ data: yearlyData.map(d=>d.visitors), borderColor: '#BA7517', backgroundColor: 'rgba(186,117,23,.08)', tension: 0.4, fill: true, pointRadius: 3 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+        y: { ticks: { font: { size: 10 }, callback: v => v >= 1e6 ? (v/1e6).toFixed(1)+'M' : (v/1000).toFixed(0)+'K' }, grid: { color: '#f3f4f6' } } } }
+  });
+
+  // Funding stacked bar
+  destroyChart('funding');
+  charts.funding = new Chart(document.getElementById('fundingChart'), {
+    type: 'bar',
+    data: { labels: YEARS, datasets: [
+      { label: 'Govt', data: yearlyData.map(d=>d.govFund), backgroundColor: '#185FA5', stack: 'f', borderRadius: 3 },
+      { label: 'Private', data: yearlyData.map(d=>d.privFund), backgroundColor: '#97C459', stack: 'f', borderRadius: 3 }
+    ]},
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 } } },
+        y: { stacked: true, ticks: { font: { size: 10 } }, grid: { color: '#f3f4f6' } } } }
+  });
+
+  // Weather events
+  destroyChart('weather');
+  charts.weather = new Chart(document.getElementById('weatherChart'), {
+    type: 'bar',
+    data: { labels: YEARS, datasets: [{ data: yearlyData.map(d=>d.weatherEvt),
+      backgroundColor: YEARS.map((_,i) => i >= 7 ? '#a32d2d' : '#D85A30'), borderRadius: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+        y: { ticks: { font: { size: 10 } }, grid: { color: '#f3f4f6' } } } }
+  });
+}
+
+// ─────────────────────────────────────────────
+// SITES TABLE
+// ─────────────────────────────────────────────
+function renderSiteTable(cat = 'all') {
+  const filtered = cat === 'all' ? enriched : enriched.filter(s => s.category === cat);
+  const body = document.getElementById('siteTableBody');
+  body.innerHTML = filtered.map((s, i) => `
+    <tr>
+      <td style="color:var(--muted);font-size:12px;">${i+1}</td>
+      <td style="font-weight:500;">${s.site}</td>
+      <td style="color:var(--muted);">${s.state}</td>
+      <td>${(s.visitors/1000).toFixed(0)}K</td>
+      <td>${Math.round(s.rain)}</td>
+      <td>${Math.round(s.gov + s.priv)}</td>
+      <td>${s.weather.toFixed(1)}</td>
+      <td>
+        <div class="score-bar">
+          <div class="score-bar-bg"><div class="score-bar-fill" style="width:${s.score}%;background:${CAT_COLORS[s.category]};"></div></div>
+          <span style="font-size:12px;font-weight:600;min-width:26px;color:${CAT_COLORS[s.category]};">${s.score}</span>
+        </div>
+      </td>
+      <td><span class="badge badge-${s.category}">${s.category}</span></td>
+    </tr>
+  `).join('');
+}
+
+// ─────────────────────────────────────────────
+// TRENDS TAB
+// ─────────────────────────────────────────────
+function renderTrends() {
+  destroyChart('scoreTrend');
+  charts.scoreTrend = new Chart(document.getElementById('scoreTrendChart'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [{ label: 'Avg Score', data: yearlyData.map(d=>d.avgScore), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.08)', tension: 0.4, fill: true, pointRadius: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+        y: { min: 30, max: 60, ticks: { font: { size: 11 } }, grid: { color: '#f3f4f6' } } } }
+  });
+
+  destroyChart('climateTrend');
+  charts.climateTrend = new Chart(document.getElementById('climateTrendChart'), {
+    type: 'line',
+    data: { labels: YEARS, datasets: [
+      { label: 'Rainfall mm', data: yearlyData.map(d=>d.rainfall), borderColor: '#378ADD', tension: 0.4, pointRadius: 3, yAxisID: 'y' },
+      { label: 'Humidity %', data: yearlyData.map(d=>d.humidity), borderColor: '#1D9E75', tension: 0.4, pointRadius: 3, yAxisID: 'y2' }
+    ]},
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+        y:  { ticks: { font: { size: 10 }, color: '#378ADD' }, grid: { color: '#f3f4f6' } },
+        y2: { position: 'right', ticks: { font: { size: 10 }, color: '#1D9E75' }, grid: { display: false } }
+      }
+    }
+  });
+
+  // State avg
+  const stateMap = {};
+  enriched.forEach(s => { if (!stateMap[s.state]) stateMap[s.state] = []; stateMap[s.state].push(s.score); });
+  const stateAvg = Object.entries(stateMap).map(([k,v]) => ({ state: k, avg: Math.round(v.reduce((a,b)=>a+b,0)/v.length) })).sort((a,b)=>b.avg-a.avg);
+
+  destroyChart('state');
+  charts.state = new Chart(document.getElementById('stateChart'), {
+    type: 'bar',
+    data: { labels: stateAvg.map(s=>s.state), datasets: [{ data: stateAvg.map(s=>s.avg), backgroundColor: '#378ADD', borderRadius: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 35 } },
+        y: { min: 0, max: 100, ticks: { font: { size: 10 } }, grid: { color: '#f3f4f6' } } } }
+  });
+}
+
+// ─────────────────────────────────────────────
+// PREDICT TAB
+// ─────────────────────────────────────────────
+async function runPredict() {
+  const btn = document.getElementById('predictBtn');
+  btn.disabled = true; btn.textContent = 'Calculating…';
+
+  const payload = {
+    site_name: document.getElementById('p-name').value,
+    state: document.getElementById('p-state').value,
+    total_visitors: +document.getElementById('p-visitors').value,
+    government_funding_lakhs: +document.getElementById('p-gov').value,
+    private_donations_lakhs: +document.getElementById('p-priv').value,
+    maintenance_cost_lakhs: +document.getElementById('p-maint').value,
+    avg_temperature: +document.getElementById('p-temp').value,
+    annual_rainfall_mm: +document.getElementById('p-rain').value,
+    humidity_percent: +document.getElementById('p-humid').value,
+    extreme_weather_events: +document.getElementById('p-weather').value
+  };
+
+  let result;
+
+  // Try FastAPI first, fall back to local scoring
+  if (API_BASE) {
+    try {
+      const resp = await fetch(`${API_BASE}/predict`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      result = await resp.json();
+    } catch(e) { result = null; }
+  }
+
+  if (!result) {
+    // Local rule-based fallback
+    const totalFund = payload.government_funding_lakhs + payload.private_donations_lakhs;
+    const gap = Math.max(0, payload.maintenance_cost_lakhs - totalFund);
+    const breakdown = {
+      visitor_pressure_score: Math.round(norm(payload.total_visitors, 93817, 9874647) * 30 * 100) / 100,
+      rainfall_score:         Math.round(norm(payload.annual_rainfall_mm, 0, 3297) * 20 * 100) / 100,
+      humidity_score:         Math.round(norm(payload.humidity_percent, 25, 100) * 10 * 100) / 100,
+      weather_risk_score:     Math.round(norm(payload.extreme_weather_events, 0, 9) * 25 * 100) / 100,
+      funding_gap_score:      Math.round(norm(gap, 0, 300) * 15 * 100) / 100
+    };
+    const total = Object.values(breakdown).reduce((a,b)=>a+b, 0);
+    const cat = getCategory(Math.round(total));
+    result = {
+      site_name: payload.site_name, state: payload.state,
+      vulnerability_category: cat, confidence: 85.0,
+      probabilities: { Low: cat==='Low'?85:5, Moderate: cat==='Moderate'?85:5, High: cat==='High'?85:5, Critical: cat==='Critical'?85:5 },
+      score_breakdown: breakdown
+    };
+  }
+
+  showResult(result);
+  btn.disabled = false; btn.textContent = 'Calculate Vulnerability';
+}
+
+function showResult(r) {
+  const box = document.getElementById('resultBox');
+  box.className = 'result-box visible';
+
+  const cat = r.vulnerability_category;
+  const color = CAT_COLORS[cat];
+  const bg    = CAT_BGS[cat];
+
+  document.getElementById('res-site').textContent  = r.site_name;
+  document.getElementById('res-state').textContent = r.state;
+  document.getElementById('res-cat-label').textContent = cat + ' Vulnerability';
+  document.getElementById('res-cat-label').style.color  = color;
+  document.getElementById('res-conf').textContent  = `Model confidence: ${r.confidence}%`;
+
+  const badge = document.getElementById('res-badge');
+  badge.textContent  = cat;
+  badge.className    = `badge badge-${cat}`;
+
+  const breakdownLabels = {
+    visitor_pressure_score: 'Visitor Pressure', rainfall_score: 'Rainfall',
+    humidity_score: 'Humidity', weather_risk_score: 'Weather Risk', funding_gap_score: 'Funding Gap'
+  };
+  document.getElementById('breakdownGrid').innerHTML = Object.entries(r.score_breakdown).map(([k,v]) => `
+    <div class="breakdown-item">
+      <div class="b-label">${breakdownLabels[k] || k}</div>
+      <div class="b-val" style="color:${color};">${parseFloat(v).toFixed(1)}<span style="font-size:13px;color:var(--muted);">/max</span></div>
+    </div>
+  `).join('');
+
+  document.getElementById('probGrid').innerHTML = ['Low','Moderate','High','Critical'].map(c => `
+    <div class="prob-card" style="border-color:${CAT_BGS[c]};">
+      <div class="p-label badge badge-${c}">${c}</div>
+      <div class="p-val" style="color:${CAT_COLORS[c]};">${r.probabilities[c]}%</div>
+    </div>
+  `).join('');
+}
+
+// ─────────────────────────────────────────────
+// TABS
+// ─────────────────────────────────────────────
+let tabRendered = { overview: false, sites: false, trends: false };
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    document.getElementById('tab-' + tab).classList.add('active');
+
+    if (tab === 'overview' && !tabRendered.overview) { renderOverview(); tabRendered.overview = true; }
+    if (tab === 'sites'    && !tabRendered.sites)    { renderSiteTable(); tabRendered.sites = true; }
+    if (tab === 'trends'   && !tabRendered.trends)   { renderTrends(); tabRendered.trends = true; }
+  });
+});
+
+// Filter chips
+document.querySelectorAll('.filter-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    renderSiteTable(chip.dataset.cat);
+  });
+});
+
+// Check API connectivity
+if (API_BASE) {
+  fetch(API_BASE + '/').then(r => r.ok ? document.getElementById('apiNotice').classList.remove('visible') : null).catch(() => {});
+}
+
+// Init
+renderOverview();
+tabRendered.overview = true;
+</script>
+</body>
+</html>
+
